@@ -172,3 +172,12 @@ G-4 and G-5a: see their sections; the last "Next" at the end of the file is curr
 1. PR for #102; independent review, CI, CX-02 squash-merge; then G-6 (#103): live debrief checks, `MAC.md`, `CODEBASE.md`, `report.md`, re-shot RU snapshots from the signed app, ImageGen prompt.
 
 - Independent review of #114 (`sdlc:reviewer`, pr mode, 2026-11-12): changes-required, 1 P1, 2 P2, 4 P3. Fixed: F1 (P1) a Mock start cancelled by navigation during creation left the preparation `ended` and stuck (now marked failed and retryable, notes kept; test); F2 (P2) another exam start (IELTS) cannot replace a live Mock or its preparation (guard in `startExam`, IELTS Start disabled, new string "Finish the Mock exam first."; test); F3 (P2) discarding the preparation shuts the voice down when no exam took it over (not verified on real audio, check at H-10). Open P3: F4 (timer fired during `ending` shows only a banner), F5 (`onFailure` has no controller identity check), F6 (BAC-11 has no recorded-request test), F7 (evidence caveats, G-6). Fixes were not re-reviewed by a second pass. Checks: `swift test` 432 passed, `check-english` PASS, `secret-scan` 0, `check-design` PASS.
+
+## G-6 (Goethe review fixes, docs, report, #103), 2026-11-12
+- Squash-merged PR #115 into `main` as `745f914` (CX-02, the owner ran `gh pr merge 115 --squash` in the terminal). CI on the PR: `hygiene` pass, `swift-test` pass (3m30s).
+- Plan steps G-1...G-6 are merged. What remains is the owner checkpoint H-10: live Training and Mock with real voice, a live debrief check, the re-shot RU snapshots from the signed `dist/Lingo.app`, and the BAC-17 table (see G-6 in the PR).
+- Open P3 from the reviews, not closed here: F2 of G-5b (guard for a live Training was added in G-5b), F3 (BR-34 wording for a one-message Mock, owner decision), F6/F8 (G-5a), F4/F5/F6/F7 (G-5b review on #114). Not re-reviewed by a second pass.
+- NOT RUN here: real voice and a real Mock end to end (H-10); Russian layout check from the signed app.
+
+## Next
+1. Owner: H-10 try-out on device (Training, Mock with real voice, debrief), then report the result in `handoff.md`.
