@@ -126,7 +126,8 @@ paths:
       description: |
         Spec FR-05. Creates a pairing record valid 10 minutes and returns its link token and its typed code; both are shown
         once and stored only as HMACs. The client draws `https://<host>/pair#<token>` as a QR code. Creating a record removes
-        the account's previous unused one, and removes expired links of every kind.
+        the account's previous unused one, and removes expired links of every kind. The record is created only while the
+        account is active; a block that lands first gives 403 `account_blocked`.
       requestBody:
         required: true
         content:
@@ -376,6 +377,9 @@ paths:
         "400": { $ref: "#/components/responses/Confirmation" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/BlockedOrAdmin" }
+        "404":
+          description: "`not_found`: the account was deleted by a concurrent request"
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
         "500": { $ref: "#/components/responses/Misconfigured" }
   /api/admin/invites:
     get:

@@ -2,7 +2,7 @@ import { env } from "cloudflare:test";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { hmacHex } from "../src/crypto";
 import { routes } from "../src/routes";
-import { call, cookieOf, count, errorCode, get, invite, joined, PEPPER, post, SETUP_SECRET } from "./helpers";
+import { call, cookieOf, count, errorCode, get, invite, joined, PEPPER, post, randomSecret, SETUP_SECRET } from "./helpers";
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -69,6 +69,22 @@ const store = (accountId: string, body: string) =>
 const snapshot = async () =>
   JSON.stringify(await Promise.all(["accounts", "devices", "sessions", "links", "events"].map(async (t) => (await env.DB.prepare(`SELECT * FROM ${t} ORDER BY 1`).all()).results)));
 
+/** The real database, but the account is blocked just before the first batch: a block that lands after the session check. */
+function blockingDb(accountId: string): D1Database {
+  return new Proxy(env.DB, {
+    get(target, key) {
+      if (key === "batch") {
+        return async (statements: D1PreparedStatement[]) => {
+          await target.prepare("UPDATE accounts SET status = 'blocked' WHERE id = ?").bind(accountId).run();
+          return target.batch(statements);
+        };
+      }
+      const value = Reflect.get(target, key);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+}
+
 afterEach(() => {
   vi.useRealTimers();
 });
@@ -116,7 +132,16 @@ describe("the admin API is the admin's only (FR-12, FAC-04)", () => {
     const me = (await (await call(get("/api/me", as(friend)))).json()) as { account: { isAdmin: boolean } };
     expect(me.account.isAdmin).toBe(false);
     expect((await call(get("/api/admin/accounts", as(friend)))).status).toBe(404);
-    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM accounts WHERE is_admin = 1").first<number>("n")).toBe(1);
+    expect(await env.DB.prepare("SELECT is_admin FROM accounts WHERE id = ?").bind(friend.accountId).first<number>("is_admin")).toBe(0);
+  });
+
+  it("no request removes the admin flag", async () => {
+    const owner = await admin();
+    const extra = { isAdmin: false, is_admin: 0, admin: false, account: { isAdmin: false } };
+    expect((await call(post("/api/account/rename", { name: "Boss", ...extra }, as(owner)))).status).toBe(200);
+    await call(post("/api/devices/rename", { deviceId: owner.deviceId, name: "Mac", ...extra }, as(owner)));
+    expect(await env.DB.prepare("SELECT is_admin FROM accounts WHERE id = ?").bind(owner.accountId).first<number>("is_admin")).toBe(1);
+    expect((await call(get("/api/admin/accounts", as(owner)))).status).toBe(200);
   });
 });
 
@@ -132,8 +157,6 @@ describe("invites (FR-03, FR-12)", () => {
     // The id is a part of the hash: neither the token nor a value that can be redeemed.
     expect(made.invite.id).toBe(hash.slice(0, 32));
     expect(await snapshot()).not.toContain(made.token);
-    expect((await call(post("/api/join", { token: made.invite.id }))).status).toBe(410);
-    expect((await call(post("/api/join", { token: hash }))).status).toBe(410);
 
     const response = await call(post("/api/join", { token: made.token }));
     expect(response.status).toBe(200);
@@ -267,6 +290,20 @@ describe("sign-in link (FR-08, FAC-04)", () => {
     expect(await snapshot()).toBe(before);
   });
 
+  it("failed sign-ins count against the client's link limit; one link redeemed twice at once gives one session", async () => {
+    const owner = await admin();
+    const friend = await joined("Anna");
+    const link = await signInLink(owner, friend.accountId);
+    const parallel = await Promise.all([1, 2, 3, 4].map(() => call(post("/api/sign-in", { token: link.token }))));
+    expect(parallel.map((r) => r.status).sort()).toEqual([200, 410, 410, 410]);
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM devices WHERE account_id = ?").bind(friend.accountId).first<number>("n")).toBe(2);
+    const fresh = await signInLink(owner, friend.accountId);
+    for (let i = 0; i < 10; i++) await call(post("/api/sign-in", { token: randomSecret() }, { "CF-Connecting-IP": "203.0.113.9" }));
+    const over = await call(post("/api/sign-in", { token: fresh.token }, { "CF-Connecting-IP": "203.0.113.9" }));
+    expect([over.status, await over.json()]).toEqual([429, LINK_INVALID]);
+    expect((await call(post("/api/sign-in", { token: fresh.token }, { "CF-Connecting-IP": "203.0.113.10" }))).status).toBe(200);
+  });
+
   it("\"Sign out everywhere else\" cancels the unused sign-in link, and only the caller's (review N6)", async () => {
     const owner = await admin();
     const anna = await joined("Anna");
@@ -379,6 +416,23 @@ describe("delete (FR-09, FR-10, FAC-04)", () => {
     // The other friend keeps the account, the device, the events and both links (used invite, sign-in link).
     expect(await meStatus(boris)).toBe(200);
     expect(await Promise.all(["accounts", "devices", "sessions", "links", "events"].map(count))).toEqual([2, 2, 2, 2, 1]);
+  });
+
+  it("a blocked friend can be deleted", async () => {
+    const owner = await admin();
+    const anna = await joined("Anna");
+    await call(post("/api/admin/accounts/block", { accountId: anna.accountId }, as(owner)));
+    expect((await call(post("/api/admin/accounts/delete", { accountId: anna.accountId, name: "Anna" }, as(owner)))).status).toBe(200);
+    expect(await count("accounts")).toBe(1);
+  });
+
+  it("a pairing record is not created for an account blocked after its session check (review A2)", async () => {
+    const owner = await admin();
+    const anna = await joined("Anna");
+    const blocked = await call(post("/api/pairings", {}, as(anna)), { DB: blockingDb(anna.accountId) });
+    expect([blocked.status, await errorCode(blocked)]).toEqual([403, "account_blocked"]);
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM links WHERE kind = 'pair'").first<number>("n")).toBe(0);
+    expect(owner.accountId).not.toBe(anna.accountId);
   });
 
   it("the admin account is never deleted: not through the admin path, not through \"Delete my account\"", async () => {

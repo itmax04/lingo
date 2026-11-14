@@ -1,6 +1,6 @@
 # LINGO-11: Handoff — Lingo Web for friends
 
-Status: **stage A (engine) in progress: F-1 merged, F-2a built (PR #153 open), F-2b built (review running, no PR yet)** · Date: 2026-11-14
+Status: **stage A (engine) in progress: F-1 merged, F-2a built (PR #153 open), F-2b built and reviewed (not pushed, no PR yet)** · Date: 2026-11-14
 
 ## Identity
 - Change LINGO-11, risk R3. Documents: [intent](intent.md), [spec](spec.md), [plan](plan.md),
@@ -28,7 +28,7 @@ Status: **stage A (engine) in progress: F-1 merged, F-2a built (PR #153 open), F
 | F-1a: engine foundation (#147, part 1 of 2) | this PR | see "Checks (F-1a)" | workspaces `services/engine`, `apps/web` (shell); OpenAPI v2 (setup, join, me) replacing the LINGO-03 contract; Worker shell (routing, typed errors, `Origin` and JSON checks, log line, security headers); `_headers`; migration 0001; the two switches as variables; CI steps |
 | F-1b: engine auth (#147, part 2 of 2) | this PR (stacked on F-1a) | see "Checks (F-1b)" | link and session tokens as HMACs; session cookie with sliding expiry; attempt counters; `/api/setup` (first admin and recovery), `/api/join` (atomic invite redemption), `/api/me`; the invites switch; `npm run dev:init`; the smoke run walks setup → cookie → me |
 | F-2a: pairing, limits, devices (#148, part 1 of 2) | #153 | see "Checks (F-2a)" | contract first; `/api/pairings`, `/api/pair` (link and typed code), the atomic typed-code limit, `/api/devices`, rename, sign-out (one, others, this device); migration 0002 (triggers); hashed attempt buckets; cleanup of expired links; review items R5, R8, R9, B2/N1 |
-| F-2b: admin and own account (#148, part 2 of 2) | not opened yet (branch `feat/148-engine-admin`, stacked on F-2a) | see "Checks (F-2b)" | contract first; `/api/sign-in`; `src/admin.ts` (invites create/list/revoke, accounts list with total size, sign-in link, block, unblock, delete with typed name); `src/account.ts` (own rename, delete); N3 and N6 decided; `test/admin.test.ts` (22 tests); smoke extended |
+| F-2b: admin and own account (#148, part 2 of 2) | not opened yet (branch `feat/148-engine-admin`, stacked on F-2a) | see "Checks (F-2b)" | contract first; `/api/sign-in`; `src/admin.ts` (invites create/list/revoke, accounts list with total size, sign-in link, block, unblock, delete with typed name); `src/account.ts` (own rename, delete); N3 and N6 decided; `test/admin.test.ts` (26 tests); smoke extended; review items A1–A7 |
 
 ## Split of F-2 (plan "Size" rule)
 - **F-2a — devices**: FR-05, FR-06, FR-07 (engine part); FAC-02 and the devices part of FAC-03; the open review items of F-1.
@@ -299,17 +299,17 @@ parameter, invalid UTF-8, `PUT`/`PATCH`/`DELETE`/`HEAD`, route table equal to th
 Still open: R3 (F-3), R4 (F-4), R11 (F-3 / F-23), N2 (F-23), R1 (F-15).
 
 ## Checks (F-2b)
-Run on 2026-11-14 on `e7b06a5` (Node 26, wrangler 4.162.0):
+Run on 2026-11-14 on `e7b06a5`, and again after the review fixes on the commit that contains this text (Node 26, wrangler 4.162.0):
 | Check | Result | Output |
 |---|---|---|
-| `npm test` (all workspaces) | PASS | core-ts: 7 files, 304 tests; engine: `tsc` clean, 4 files, 90 tests |
+| `npm test` (all workspaces) | PASS | core-ts: 7 files, 304 tests; engine: `tsc` clean, 4 files, 90 tests (94 after the review fixes) |
 | `npm run build` | PASS | exit 0 |
 | `npm run smoke -w services/engine` | PASS | 21 lines `ok`, among them `GET /api/admin/accounts as the friend → 404`, `POST /api/sign-in with the admin's link → 200 in the friend's account`, `POST /api/admin/accounts/block for the admin's own account → 403`, `delete with a wrong name → 400; with the name → 200, then GET /api/me as the friend → 401`; `smoke: PASS` |
-| Mutation check (by hand, not in CI) | PASS | 25 guards removed one at a time (admin gate; invite list unused/unexpired/kind/revoked; revoke kind/unused; invites switch; housekeeping; sign-in link active-only, cancels previous, this account only, kind; block not-admin, removes links, keeps used invite; delete not-admin, typed name; `admin_protected`; live-session filter of the list; sign-out-others cancels sign-in link; own rename/delete take the session's account; unblock target only) — each made 1–6 tests fail (unblock after a test was added); restored, all pass |
+| Mutation check (by hand, not in CI) | PASS | 25 guards removed one at a time (admin gate; invite list unused/unexpired/kind/revoked; revoke kind/unused; invites switch; housekeeping; sign-in link active-only, cancels previous, this account only, kind; block not-admin, removes links, keeps used invite; delete not-admin, typed name; `admin_protected`; live-session filter of the list; sign-out-others cancels sign-in link; own rename/delete take the session's account; unblock target only) — each made 1–6 tests fail (unblock after a test was added); after the review, the active-account condition of `createPairing` (A2) makes 1 test fail; restored, all pass |
 | `scripts/check-english.sh` | PASS | `check-english: PASS` |
 | `scripts/secret-scan.sh` | PASS | `0 findings` |
 | `git diff --check` | PASS | no output |
-| Independent review | RUNNING | fresh `sdlc:reviewer` (Opus, high) on `4c40ba9..e7b06a5` was started in the session that built F-2b; its result is not recorded here yet |
+| Independent review | PASS | see "Independent AI review of F-2b": approve with notes, no P0/P1/P2 |
 | CI | NOT RUN | branch not pushed |
 | `swift test` | NOT RUN | no Swift file changed |
 
@@ -317,6 +317,21 @@ Acceptance covered (`services/engine/test/admin.test.ts`): FAC-04 engine part (s
 404 on every admin path, admin cannot block or delete itself, no request grants the flag, own rename and delete, blocked
 message); FAC-05 part (two friends and the admin against every route: no answer holds the other account's data; admin
 answers hold no events, device names or session data). The `/admin` page itself is F-9…F-10.
+
+### Independent AI review of F-2b
+Fresh `sdlc:reviewer` (Opus, high effort, mode `pr`, `git diff 4c40ba9..e7b06a5`). Verdict: **approve with notes**, no
+P0/P1/P2. It ran `npm test -w services/engine` (90 tests), the smoke run (21 `ok`), both scripts — PASS. Not checked by it:
+production D1 (foreign keys, `meta.changes`), real concurrency, the web client, Unicode normalisation of typed names.
+Reviewer output is not an owner decision.
+| ID | Sev | Finding | Result |
+|---|---|---|---|
+| A1 | P3 | The FR-58 body checks run before `requireAdmin`, so a non-JSON body or a wrong method on an admin path differs from an unknown path | answered: the paths ship in the client anyway; README wording corrected (the `Origin` and JSON-object checks come first) |
+| A2 | P3 | `createPairing` inserted without `status = 'active'`, so a block landing between the session check and the batch left a live pairing record | fixed: insert guarded on an active account, 403 `account_blocked` otherwise; test with a block injected before the batch; contract |
+| A3 | P3 | Deleting the admin row is refused in code only, not by a trigger | open, **constraint for F-3** (the next migration): add `BEFORE DELETE ON accounts WHEN OLD.is_admin = 1` and change the tests' cleanup to delete the admin through a test-only path |
+| A4 | P3 | `/api/account/delete` can answer 404 after a concurrent delete, not in the contract; `account_not_active` unreachable in `blockAccount` | fixed: 404 in the contract; block passes `not_found` |
+| A5 | P3 | Two assertions (invite id / hash as a join token) passed on the token pattern alone | fixed: removed; the "not in clear" snapshot check stays |
+| A6 | P3 | "No request grants the flag" asserted a count the unique index already fixes; no test for removing the flag | fixed: the friend's row is checked; new test for the admin sending `isAdmin: false` |
+| A7 | P3 | Sign-in failures against the client limit, a concurrent double redeem, deleting a blocked friend untested | fixed: three tests |
 
 ### Independent AI review of F-2a
 Fresh `sdlc:reviewer` (Opus, high effort, mode `pr 153`) on `4fa07f7`. Verdict: **approve with notes**, no P0/P1/P2. It ran
@@ -382,10 +397,8 @@ Merging: `gh pr merge` is denied in `.claude/settings.json`; the owner runs it h
 #151/#152). The branches `feat/147-engine-skeleton` and `feat/147-engine-auth` are kept (never deleted by agents).
 
 1. **F-2a is built and reviewed** on `feat/148-engine-pairing`, PR #153: it waits for green CI and the owner's merge.
-2. **F-2b is built** on `feat/148-engine-admin` (`c05862c` contract, `e7b06a5` code; clean tree, not pushed); see
-   "Checks (F-2b)" and decisions D-30…D-35. Remaining, in order: (a) get a fresh independent `sdlc:reviewer` (Opus, high,
-   `git diff 4c40ba9..HEAD`) — rerun it if its result is not in this file; fix every P0/P1, fix or answer every P2; record
-   the table "Independent AI review of F-2b"; (b) rerun the checks of "Checks (F-2b)" on the final commit; (c) push,
-   open the PR against `main` (stacked on #153, note it in the body), bind it, wait for green CI; (d) ask the owner to
-   merge #153 then F-2b (`gh pr merge` is denied to agents). That closes #148; next is F-3 (sync, strong tier).
+2. **F-2b is built and reviewed** on `feat/148-engine-admin` (stacked on F-2a; clean tree, **not pushed**); see "Checks
+   (F-2b)", its review table and D-30…D-35. Remaining: push the branch, open the PR against `main` (body: stacked on #153,
+   checks, review), bind it with the ccd_pr tools, wait for green CI; then ask the owner to merge #153 and then F-2b
+   (`gh pr merge` is denied to agents). That closes #148. Then F-3 (sync, strong tier), with constraint A3.
 3. In a separate worktree **F-5** (stage B, standard tier) can start in parallel: its milestone and issue are not created yet.
