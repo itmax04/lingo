@@ -67,8 +67,8 @@ async function accountList(ctx: Ctx): Promise<{ accounts: unknown[]; totalStored
   };
 }
 
-/** Why a statement guarded on "exists and is not the admin" changed nothing. */
-async function refusal(db: D1Database, accountId: string, otherwise: "confirmation_mismatch" | "account_not_active"): Promise<ApiError> {
+/** Why a statement guarded on "exists and is not the admin" changed nothing (a same-value UPDATE still counts as a change). */
+async function refusal(db: D1Database, accountId: string, otherwise: "confirmation_mismatch" | "account_not_active" | "not_found"): Promise<ApiError> {
   const row = await db.prepare("SELECT is_admin FROM accounts WHERE id = ?").bind(accountId).first<{ is_admin: number }>();
   if (row === null) return new ApiError("not_found");
   return new ApiError(row.is_admin === 1 ? "admin_protected" : otherwise);
@@ -153,7 +153,7 @@ export async function blockAccount(ctx: Ctx): Promise<Response> {
     db.prepare("UPDATE accounts SET status = 'blocked', updated_at = ?2 WHERE id = ?1 AND is_admin = 0").bind(accountId, ctx.now),
     db.prepare(`DELETE FROM links WHERE account_id = ?1 AND kind IN ('pair', 'signin') AND used_at IS NULL AND ${friend}`).bind(accountId),
   ]);
-  if (results[0]!.meta.changes === 0) throw await refusal(db, accountId, "account_not_active");
+  if (results[0]!.meta.changes === 0) throw await refusal(db, accountId, "not_found");
   return ok(await accountList(ctx), setCookie);
 }
 

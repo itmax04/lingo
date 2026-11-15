@@ -33,7 +33,7 @@ Rules
 - Rules that span tables are triggers in `migrations/0002_guards.sql`: a session belongs to its device's account, the admin
   flag never changes, the admin is never blocked.
 - Every `/api/admin/` handler starts with `requireAdmin`: a signed-in account that is not the admin gets 404, like an unknown
-  path, before the body is looked at. The admin API returns account rows only — never events, settings or session data.
+  path, before the body's fields are looked at (the `Origin` and JSON-object checks of FR-58 run first, for every path). The admin API returns account rows only — never events, settings or session data.
 - The admin account is never blocked or deleted: the statements carry `is_admin = 0` (403 `admin_protected`); migration 0002
   refuses blocking, nothing in the database refuses deleting. Deleting an account needs its current name in the body and
   cascades to its sessions, devices, events and links.
