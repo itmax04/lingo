@@ -115,3 +115,25 @@ Nothing hangs: an Objective-C exception kills the finish task. Evidence from the
 ## Exam stuck in "Finishing the session…" (H-05 fix)
 **[PR #94](https://github.com/itmax04/lingo/pull/94) is squash-merged as `030eaa3`** (Fix exam stuck in "Finishing the session…" after Finish). The `mac` workflow on `main` for `030eaa3` is green ([run 42582778329](https://github.com/itmax04/lingo/actions/runs/42582778329), 1m31s), and so is `repo` (run 42582778300).
 CI download failure: the first `mac` run on the PR branch ([run 42582512051](https://github.com/itmax04/lingo/actions/runs/42582512051)) failed in "Build and test" with `failed downloading '…/whisper.cpp/releases/download/b5454/whisper-b5454-xcframework.zip' … badResponseStatusCode(504)` — a transient GitHub release-download error while SwiftPM resolved the `whisper` binary target, not a code failure. The re-run on the same code succeeded (the zip downloaded in 14.5 s). No change needed; if it repeats, consider caching the SwiftPM binary artifact in the `mac` workflow.
+
+## Owner try-out of build 213 and the next design topic (2026-11-09)
+Identity: branch `claude/exam-stuck-finishing-handoff-b3e193`, HEAD `b787236`; PR [#95](https://github.com/itmax04/lingo/pull/95) open (docs only). This section is uncommitted until the owner asks.
+
+Observed (owner screenshots, build 213, journal not read): after Finish on a German exam, IELTS started at 11:42 and again at 11:43, so Finish then Start exam works. The `Lingo quit unexpectedly` dialog is from build 211 (pid 52582, ⌘Q at 11:41:12, `ggml_metal_device_free` abort at exit; build 213 started at 11:41:16). Inference, NOT RUN: the #94 `VoiceIO` exception stopped `applicationWillTerminate` before `WhisperEngine.closeAll()`. Check: ⌘Q on build 213 shows no dialog.
+
+Owner paused round 1 of the brainstorm (custom timer; own-vocabulary mode with PDF and pasted material, independent of exams; exam title "Free conversation: …"). The owner wants to finish the Goethe B1 Sprechen adaptation first, then return to it.
+
+### Goethe B1 Sprechen: official format (read 2026-11-09)
+Sources: Durchführungsbestimmungen B1 (status 2025-09-01), Übungssatz Erwachsene, Modellsatz page (© 2015; Teil 2 criterion differs).
+- Normally a pair exam (about 15 min); single exam in exceptional cases (about 10 min). Preparation 15 min alone for both, with bullet notes usable in the exam; no dictionaries or phones; speak freely.
+- Unassessed introductory talk of about 1 min. Two examiners; a moderator explains each part first; the second gives feedback and asks a question in Teil 3.
+- Teil 1 "Gemeinsam etwas planen", 2-3 min: suggest, react, decide together; listed points plus an open one. Single exam: an examiner is the partner.
+- Teil 2 "Ein Thema präsentieren", 3-4 min per candidate: choice of two topics, five slides (intro and structure, own experience, home country, pros/cons and opinion, end and thanks).
+- Teil 3 "Über ein Thema sprechen", 1-2 min per candidate: after one's own talk react to feedback and questions (partner, examiner); after the partner's talk give feedback and ask one question. Single exam: only the examiner asks.
+- Assessment, 100 points, pass 60: Teil 1 Erfüllung 8, Interaktion 4, Wortschatz 8, Strukturen 8; Teil 2 Erfüllung 12, Kohärenz 4 (Modellsatz page: Interaktion), Wortschatz 12, Strukturen 12; Teil 3 Erfüllung 16; Aussprache 16 over all parts. Scale A-E.
+
+Gaps in the current app: no introductory talk; no notes field (`ExamPanel`); one drawn topic instead of a choice of two; Teil 3 lacks the learner's feedback and question on a partner's talk; no open planning point; no spoken part instructions; debrief criteria are global (`Aufgabenerfüllung, Kohärenz, Wortschatz, Grammatik`, `ExamDebrief.swift`) without Interaktion or per-Teil weights; Hints, Translate and In Russian stay available during an exam.
+Constraints: no copied exam material (XR-01); no pronunciation assessment (AGENTS §6.7), so Aussprache's 16 points are never shown; no overall score or band (XR-03) unless the owner changes it; DESIGN.md rules over the owner's mockup (German accent amber, flat, no photos, no invented statistics).
+
+### Next
+Take the owner's answers to the adaptation questions (pair simulation vs single exam; how to show points given no Aussprache; training per Teil plus full mock; aids off in the mock; exam-date plan or not) and the corrected ImageGen mockup; then write intent, spec and plan of a new change for the Goethe adaptation; AI review; stop for owner approval before code. H-05 (#80) stays open; its checklist does not depend on this.
